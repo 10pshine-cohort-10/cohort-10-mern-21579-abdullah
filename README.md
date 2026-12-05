@@ -8,6 +8,7 @@ The backend uses Prisma with PostgreSQL. Install PostgreSQL locally and create a
 
 ```powershell
 Copy-Item backend/.env.example backend/.env
+# Edit backend/.env and replace the password placeholder with your local PostgreSQL connection details.
 Set-Location backend
 npm install
 npm run db:generate
