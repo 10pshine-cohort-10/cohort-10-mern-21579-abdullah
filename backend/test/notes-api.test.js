@@ -1,55 +1,50 @@
-import { randomUUID } from "node:crypto";
 import { expect } from "chai";
 import pino from "pino";
 import request from "supertest";
 import { createApp } from "../dist/app.js";
+import { createMemoryRepositories } from "./support/memory-repositories.js";
 
-function createTestApp() {
-  const notes = [];
-  const repository = {
-    list: async () =>
-      [...notes].sort(
-        (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
-      ),
-    findById: async (id) => notes.find((note) => note.id === id) ?? null,
-    create: async (fields) => {
-      const now = new Date();
-      const note = {
-        id: randomUUID(),
-        ...fields,
-        createdAt: now,
-        updatedAt: now,
-      };
-      notes.push(note);
-      return note;
-    },
-    update: async (id, changes) => {
-      const note = notes.find((item) => item.id === id);
-      if (!note) throw new Error("Test note was not found.");
-      Object.assign(note, changes, { updatedAt: new Date() });
-      return note;
-    },
-    delete: async (id) => {
-      const index = notes.findIndex((note) => note.id === id);
-      if (index === -1) throw new Error("Test note was not found.");
-      notes.splice(index, 1);
-    },
-  };
+async function createTestApp() {
+  const repositories = createMemoryRepositories();
+  const app = createApp(
+    repositories.notesRepository,
+    repositories.authRepository,
+    pino({ level: "silent" }),
+  );
+  const agent = request.agent(app);
+  await agent
+    .post("/api/auth/register")
+    .send({ email: "owner@example.com", password: "correct-horse-1" })
+    .expect(201);
 
-  return { app: createApp(repository, pino({ level: "silent" })) };
+  return { ...repositories, app, agent };
 }
 
 describe("Notes API", () => {
-  it("lists notes", async () => {
-    const { app } = createTestApp();
-    const response = await request(app).get("/api/notes").expect(200);
+  it("requires a signed-in user", async () => {
+    const repositories = createMemoryRepositories();
+    const app = createApp(
+      repositories.notesRepository,
+      repositories.authRepository,
+      pino({ level: "silent" }),
+    );
+
+    await request(app)
+      .get("/api/notes")
+      .expect(401)
+      .expect(({ body }) => expect(body.error).to.be.a("string"));
+  });
+
+  it("lists notes belonging to the signed-in user", async () => {
+    const { agent } = await createTestApp();
+    const response = await agent.get("/api/notes").expect(200);
 
     expect(response.body).to.deep.equal([]);
   });
 
   it("creates a note and applies empty-field defaults", async () => {
-    const { app } = createTestApp();
-    const response = await request(app)
+    const { agent } = await createTestApp();
+    const response = await agent
       .post("/api/notes")
       .send({ title: "First note", content: "Remember this" })
       .expect(201);
@@ -58,7 +53,7 @@ describe("Notes API", () => {
     expect(response.body.content).to.equal("Remember this");
     expect(response.body.id).to.be.a("string");
 
-    const emptyNote = await request(app)
+    const emptyNote = await agent
       .post("/api/notes")
       .send({})
       .expect(201);
@@ -67,54 +62,76 @@ describe("Notes API", () => {
   });
 
   it("rejects invalid note fields", async () => {
-    const { app } = createTestApp();
+    const { agent } = await createTestApp();
 
-    await request(app)
+    await agent
       .post("/api/notes")
       .send({ title: 42 })
       .expect(400)
       .expect(({ body }) => expect(body.error).to.be.a("string"));
 
-    await request(app)
+    await agent
       .post("/api/notes")
       .send({ title: "x".repeat(201) })
       .expect(400);
   });
 
   it("returns 400 for malformed IDs and 404 for missing notes", async () => {
-    const { app } = createTestApp();
+    const { agent } = await createTestApp();
 
-    await request(app).get("/api/notes/not-a-uuid").expect(400);
-    await request(app)
+    await agent.get("/api/notes/not-a-uuid").expect(400);
+    await agent
       .get("/api/notes/00000000-0000-4000-8000-000000000000")
       .expect(404);
   });
 
   it("updates a note", async () => {
-    const { app } = createTestApp();
-    const created = await request(app)
+    const { agent } = await createTestApp();
+    const created = await agent
       .post("/api/notes")
       .send({ title: "Draft", content: "Text" })
       .expect(201);
 
-    const updated = await request(app)
+    const updated = await agent
       .patch(`/api/notes/${created.body.id}`)
       .send({ title: "Published" })
       .expect(200);
 
     expect(updated.body.title).to.equal("Published");
     expect(updated.body.content).to.equal("Text");
-    await request(app)
+    await agent
       .patch(`/api/notes/${created.body.id}`)
       .send({})
       .expect(400);
   });
 
   it("deletes a note", async () => {
-    const { app } = createTestApp();
-    const created = await request(app).post("/api/notes").send({}).expect(201);
+    const { agent } = await createTestApp();
+    const created = await agent.post("/api/notes").send({}).expect(201);
 
-    await request(app).delete(`/api/notes/${created.body.id}`).expect(204);
-    await request(app).get(`/api/notes/${created.body.id}`).expect(404);
+    await agent.delete(`/api/notes/${created.body.id}`).expect(204);
+    await agent.get(`/api/notes/${created.body.id}`).expect(404);
+  });
+
+  it("does not let another user read or change a note", async () => {
+    const { app, agent: owner } = await createTestApp();
+    const otherUser = request.agent(app);
+    await otherUser
+      .post("/api/auth/register")
+      .send({ email: "other@example.com", password: "correct-horse-2" })
+      .expect(201);
+
+    const created = await owner
+      .post("/api/notes")
+      .send({ title: "Private note", content: "Owner only" })
+      .expect(201);
+
+    await otherUser.get(`/api/notes/${created.body.id}`).expect(404);
+    await otherUser
+      .patch(`/api/notes/${created.body.id}`)
+      .send({ title: "Changed" })
+      .expect(404);
+    await otherUser.delete(`/api/notes/${created.body.id}`).expect(404);
+    await owner.get(`/api/notes/${created.body.id}`).expect(200);
   });
 });

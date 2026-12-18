@@ -60,19 +60,19 @@ function readNoteId(value: string): string {
 export function createNotesRouter(repository: NotesRepository): Router {
   const router = Router();
 
-  router.get("/", async (_request, response) => {
-    response.json(await repository.list());
+  router.get("/", async (request, response) => {
+    response.json(await repository.list(request.currentUser!.id));
   });
 
   router.post("/", async (request, response) => {
     const fields = parseNoteFields(request.body) as NoteFields;
-    const note = await repository.create(fields);
+    const note = await repository.create(request.currentUser!.id, fields);
     response.status(201).json(note);
   });
 
   router.get("/:id", async (request, response) => {
     const id = readNoteId(request.params.id);
-    const note = await repository.findById(id);
+    const note = await repository.findById(id, request.currentUser!.id);
 
     if (!note) {
       throw new HttpError(404, "Note not found.");
@@ -83,25 +83,27 @@ export function createNotesRouter(repository: NotesRepository): Router {
 
   router.patch("/:id", async (request, response) => {
     const id = readNoteId(request.params.id);
-    const existingNote = await repository.findById(id);
+    const userId = request.currentUser!.id;
+    const existingNote = await repository.findById(id, userId);
 
     if (!existingNote) {
       throw new HttpError(404, "Note not found.");
     }
 
     const changes = parseNoteFields(request.body, true) as NoteChanges;
-    response.json(await repository.update(id, changes));
+    response.json(await repository.update(id, userId, changes));
   });
 
   router.delete("/:id", async (request, response) => {
     const id = readNoteId(request.params.id);
-    const existingNote = await repository.findById(id);
+    const userId = request.currentUser!.id;
+    const existingNote = await repository.findById(id, userId);
 
     if (!existingNote) {
       throw new HttpError(404, "Note not found.");
     }
 
-    await repository.delete(id);
+    await repository.delete(id, userId);
     response.status(204).end();
   });
 

@@ -1,5 +1,8 @@
 import express, { type ErrorRequestHandler } from "express";
 import pinoHttp from "pino-http";
+import type { AuthRepository } from "./auth/auth.repository.js";
+import { createAuthRouter } from "./auth/auth.router.js";
+import { requireAuth } from "./auth/auth.middleware.js";
 import { HttpError } from "./http-error.js";
 import { logger } from "./logger.js";
 import type { NotesRepository } from "./notes/notes.repository.js";
@@ -7,13 +10,24 @@ import { createNotesRouter } from "./notes/notes.router.js";
 
 export function createApp(
   notesRepository: NotesRepository,
+  authRepository: AuthRepository,
   requestLogger = logger,
 ) {
   const app = express();
 
-  app.use(pinoHttp({ logger: requestLogger }));
+  app.use(
+    pinoHttp({
+      logger: requestLogger,
+      redact: ["req.headers.cookie", "req.headers.authorization"],
+    }),
+  );
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/notes", createNotesRouter(notesRepository));
+  app.use("/api/auth", createAuthRouter(authRepository));
+  app.use(
+    "/api/notes",
+    requireAuth(authRepository),
+    createNotesRouter(notesRepository),
+  );
 
   app.use((_request, response) => {
     response.status(404).json({ error: "Route not found." });
