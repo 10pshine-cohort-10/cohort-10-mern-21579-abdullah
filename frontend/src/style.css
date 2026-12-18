@@ -48,6 +48,10 @@ button:disabled {
 }
 
 .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid #ccc;
@@ -71,7 +75,8 @@ h1 {
 }
 
 .note-form-section,
-.note-card {
+.note-card,
+.auth-section {
   padding: 16px;
   border: 1px solid #ccc;
   border-radius: 4px;
@@ -79,12 +84,14 @@ h1 {
 }
 
 .note-form-section h2,
-.notes-section h2 {
+.notes-section h2,
+.auth-section h2 {
   margin-bottom: 14px;
   font-size: 20px;
 }
 
-form {
+form,
+.editor-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -100,6 +107,59 @@ textarea {
 
 textarea {
   resize: vertical;
+}
+
+.user-actions,
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.user-actions {
+  justify-content: flex-end;
+}
+
+.editor-help {
+  margin-bottom: 0;
+  color: #666;
+  font-size: 13px;
+}
+
+.editor-preview {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.editor-preview h3 {
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+.rich-text-content {
+  overflow-wrap: anywhere;
+}
+
+.rich-text-content > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-text-content blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #aaa;
+  color: #555;
+}
+
+.rich-text-content code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #eee;
+  font-family: Consolas, monospace;
 }
 
 .form-actions,
@@ -147,5 +207,13 @@ textarea {
   .page {
     width: min(100% - 24px, 720px);
     padding-top: 20px;
+  }
+
+  .page-header {
+    flex-direction: column;
+  }
+
+  .user-actions {
+    justify-content: flex-start;
   }
 }
