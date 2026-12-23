@@ -303,7 +303,12 @@ export default function App() {
 
       <main className={user ? "workspace" : "auth-main"}>
         {checkingUser ? (
-          <p>Checking your account...</p>
+          <div className="app-loading" role="status">
+            <span className="loading-line loading-line-short" />
+            <span className="loading-line" />
+            <span className="loading-line loading-line-medium" />
+            <span className="visually-hidden">Checking your account...</span>
+          </div>
         ) : user ? (
           <>
             <aside className="workspace-sidebar" aria-label="Notes navigation">
@@ -315,14 +320,14 @@ export default function App() {
                 + New note
               </button>
 
-              <label className="search-label" htmlFor="note-search">
-                Search
+              <label className="visually-hidden" htmlFor="note-search">
+                Search notes
               </label>
               <input
                 id="note-search"
                 className="search-input"
                 type="search"
-                placeholder="Search notes"
+                placeholder="Search by title or content"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
               />
@@ -368,11 +373,21 @@ export default function App() {
             <section className="notes-pane" aria-labelledby="notes-title">
               <div className="notes-pane-heading">
                 <h2 id="notes-title">Notes</h2>
-                <span className="note-count">{visibleNotes.length}</span>
+                <span
+                  className="note-count"
+                  aria-label={`${visibleNotes.length} notes`}
+                >
+                  {visibleNotes.length}
+                </span>
               </div>
 
               {loadingNotes ? (
-                <p className="list-message">Loading notes...</p>
+                <div className="notes-loading" role="status">
+                  <span className="loading-line" />
+                  <span className="loading-line loading-line-medium" />
+                  <span className="loading-line loading-line-short" />
+                  <span className="visually-hidden">Loading notes...</span>
+                </div>
               ) : notes.length === 0 ? (
                 <p className="list-message">No notes yet.</p>
               ) : visibleNotes.length === 0 ? (
@@ -386,6 +401,8 @@ export default function App() {
                           editingId === note.id ? "note-list-button-active" : ""
                         }`}
                         type="button"
+                        aria-label={`Open ${note.title || "Untitled note"}`}
+                        aria-pressed={editingId === note.id}
                         onClick={() => startEditing(note)}
                       >
                         <span className="note-list-title">
@@ -404,14 +421,7 @@ export default function App() {
                       </button>
                       <div className="note-item-actions">
                         <button
-                          className="button-quiet"
-                          type="button"
-                          onClick={() => startEditing(note)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="button-quiet"
+                          className="button-quiet button-delete"
                           type="button"
                           onClick={() => void handleDelete(note)}
                         >
@@ -459,15 +469,17 @@ export default function App() {
                       </div>
                     </div>
 
-                    <label htmlFor="note-title">Title</label>
-                    <input
-                      className="note-title-input"
-                      id="note-title"
-                      maxLength={200}
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                      placeholder="Note title"
-                    />
+                    <div className="field-group">
+                      <label htmlFor="note-title">Title</label>
+                      <input
+                        className="note-title-input"
+                        id="note-title"
+                        maxLength={200}
+                        value={title}
+                        onChange={(event) => setTitle(event.target.value)}
+                        placeholder="Note title"
+                      />
+                    </div>
 
                     <RichTextEditor value={content} onChange={setContent} />
                   </form>

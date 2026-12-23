@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import RichTextContent, {
+import {
   documentFromLegacyMarkdown,
   isRichTextDocumentEmpty,
   parseRichTextDocument,
@@ -213,11 +213,15 @@ export default function RichTextEditor({
           aria-label="Bullet list"
           title="Bullet list"
         >
-          • List
+          List
         </button>
 
         <span className="toolbar-spacer" aria-hidden="true" />
-        <div className="alignment-controls" aria-label="Text alignment">
+        <div
+          className="alignment-controls"
+          role="group"
+          aria-label="Text alignment"
+        >
           {(["left", "center", "right"] as const).map((value) => (
             <button
               className="format-button alignment-button"
@@ -232,7 +236,6 @@ export default function RichTextEditor({
             </button>
           ))}
         </div>
-        <span className="toolbar-zoom">100%</span>
       </div>
 
       <div className="editor-canvas">
@@ -258,13 +261,7 @@ export default function RichTextEditor({
         )}
       </div>
 
-      <p className="editor-help">Your formatting is saved with the note.</p>
-      {!isEmpty && (
-        <div className="editor-preview">
-          <h3>Preview</h3>
-          <RichTextContent value={value} />
-        </div>
-      )}
+      <p className="editor-help">Formatting is saved when you save the note.</p>
     </div>
   );
 }

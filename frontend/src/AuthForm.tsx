@@ -42,44 +42,69 @@ export default function AuthForm({ onAuthenticated }: AuthFormProps) {
     setError("");
   }
 
+  const passwordHelpIds = [
+    mode === "register" ? "password-help" : "",
+    error ? "auth-error" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <section className="auth-section" aria-labelledby="auth-title">
       <h2 id="auth-title">
         {mode === "register" ? "Create an account" : "Log in"}
       </h2>
+      <p className="auth-intro">
+        {mode === "register"
+          ? "Choose an email and password to save your notes."
+          : "Sign in to continue to your notes."}
+      </p>
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="auth-email">Email</label>
-        <input
-          id="auth-email"
-          type="email"
-          autoComplete="email"
-          maxLength={320}
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
+        <div className="field-group">
+          <label htmlFor="auth-email">Email</label>
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            maxLength={320}
+            required
+            aria-describedby={error ? "auth-error" : undefined}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
 
-        <label htmlFor="auth-password">Password</label>
-        <input
-          id="auth-password"
-          type="password"
-          autoComplete={mode === "register" ? "new-password" : "current-password"}
-          minLength={8}
-          maxLength={72}
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+        <div className="field-group">
+          <label htmlFor="auth-password">Password</label>
+          <input
+            id="auth-password"
+            type="password"
+            autoComplete={
+              mode === "register" ? "new-password" : "current-password"
+            }
+            minLength={8}
+            maxLength={72}
+            required
+            aria-describedby={passwordHelpIds || undefined}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          {mode === "register" && (
+            <p className="field-help" id="password-help">
+              Use at least 8 characters.
+            </p>
+          )}
+        </div>
 
         {error && (
-          <p className="error-message" role="alert">
+          <p className="error-message" id="auth-error" role="alert">
             {error}
           </p>
         )}
 
         <div className="form-actions">
-          <button type="submit" disabled={submitting}>
+          <button className="button-primary" type="submit" disabled={submitting}>
             {submitting
               ? "Please wait..."
               : mode === "register"
@@ -87,7 +112,7 @@ export default function AuthForm({ onAuthenticated }: AuthFormProps) {
                 : "Log in"}
           </button>
           <button
-            className="button-secondary"
+            className="button-secondary auth-mode-switch"
             type="button"
             onClick={changeMode}
           >

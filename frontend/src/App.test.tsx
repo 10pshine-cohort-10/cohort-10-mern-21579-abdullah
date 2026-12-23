@@ -126,6 +126,7 @@ describe("Notes app", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Create an account" }),
     );
+    expect(screen.getByText("Use at least 8 characters.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: currentUser.email },
     });
@@ -212,7 +213,9 @@ describe("Notes app", () => {
     fetchMock.mockResolvedValueOnce(response(200, updatedNote));
 
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open First note" }),
+    );
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Updated note" },
     });
@@ -256,7 +259,9 @@ describe("Notes app", () => {
     mockSignedIn();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open First note" }),
+    );
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Unsaved title" },
     });
