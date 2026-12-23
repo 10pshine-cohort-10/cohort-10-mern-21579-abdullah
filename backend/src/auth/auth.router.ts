@@ -90,6 +90,7 @@ export function createAuthRouter(repository: AuthRepository): Router {
     }
 
     await startSession(user.id, response);
+    request.log.info({ activity: "auth.registered", userId: user.id }, "user registered");
     response.status(201).json({ user: publicUser(user) });
   });
 
@@ -98,10 +99,12 @@ export function createAuthRouter(repository: AuthRepository): Router {
     const user = await repository.findUserByEmail(email);
 
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
+      request.log.warn({ activity: "auth.login.failed" }, "login rejected");
       throw new HttpError(401, "Email or password is incorrect.");
     }
 
     await startSession(user.id, response);
+    request.log.info({ activity: "auth.login.succeeded", userId: user.id }, "user logged in");
     response.json({ user: publicUser(user) });
   });
 
@@ -113,6 +116,7 @@ export function createAuthRouter(repository: AuthRepository): Router {
     }
 
     response.clearCookie(sessionCookieName, sessionCookieOptions());
+    request.log.info({ activity: "auth.logged_out" }, "user logged out");
     response.status(204).end();
   });
 

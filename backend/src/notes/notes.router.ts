@@ -67,6 +67,14 @@ export function createNotesRouter(repository: NotesRepository): Router {
   router.post("/", async (request, response) => {
     const fields = parseNoteFields(request.body) as NoteFields;
     const note = await repository.create(request.currentUser!.id, fields);
+    request.log.info(
+      {
+        activity: "note.created",
+        noteId: note.id,
+        userId: request.currentUser!.id,
+      },
+      "note created",
+    );
     response.status(201).json(note);
   });
 
@@ -91,7 +99,12 @@ export function createNotesRouter(repository: NotesRepository): Router {
     }
 
     const changes = parseNoteFields(request.body, true) as NoteChanges;
-    response.json(await repository.update(id, userId, changes));
+    const updatedNote = await repository.update(id, userId, changes);
+    request.log.info(
+      { activity: "note.updated", noteId: id, userId },
+      "note updated",
+    );
+    response.json(updatedNote);
   });
 
   router.delete("/:id", async (request, response) => {
@@ -104,6 +117,10 @@ export function createNotesRouter(repository: NotesRepository): Router {
     }
 
     await repository.delete(id, userId);
+    request.log.info(
+      { activity: "note.deleted", noteId: id, userId },
+      "note deleted",
+    );
     response.status(204).end();
   });
 

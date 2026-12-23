@@ -18,7 +18,11 @@ export function createApp(
   app.use(
     pinoHttp({
       logger: requestLogger,
-      redact: ["req.headers.cookie", "req.headers.authorization"],
+      redact: [
+        "req.headers.cookie",
+        "req.headers.authorization",
+        "res.headers.set-cookie",
+      ],
     }),
   );
   app.use(express.json({ limit: "1mb" }));
