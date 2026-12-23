@@ -31,19 +31,6 @@ The single-user API is available at `http://localhost:3000/api/notes` while the 
 
 Run the backend checks with `npm test` from the `backend/` directory.
 
-## PostgreSQL integration tests
-
-The integration tests use the real Prisma repositories. Point them at a separate PostgreSQL database whose name ends in `_test`; the test cleanup removes only the users created by each test.
-
-```powershell
-$env:TEST_DATABASE_URL = "postgresql://postgres:your_password@localhost:5432/notes_app_test?schema=public"
-$env:DATABASE_URL = $env:TEST_DATABASE_URL
-npm run db:migrate
-npm run test:integration
-```
-
-Run these commands from `backend/`. The regular `npm test` suite continues to use in-memory repositories.
-
 ## Layout
 
 - `backend/` — Node.js and TypeScript API/database code
