@@ -17,7 +17,6 @@ import {
 } from "./api";
 import RichTextContent from "./RichTextContent";
 import RichTextEditor from "./RichTextEditor";
-import { createNotesExport, parseNotesImport } from "./note-file";
 import type { AuthUser, Note, NoteFields } from "./types";
 
 function getErrorMessage(error: unknown): string {
@@ -35,6 +34,7 @@ export default function App() {
   const [checkingUser, setCheckingUser] = useState(true);
   const [loadingNotes, setLoadingNotes] = useState(false);
   const [importingNotes, setImportingNotes] = useState(false);
+  const [exportingNotes, setExportingNotes] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -235,18 +235,26 @@ export default function App() {
     }
   }
 
-  function exportNotes() {
+  async function exportNotes() {
     if (notes.length === 0) return;
 
-    const file = new Blob([createNotesExport(notes)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `notes-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    setExportingNotes(true);
+    setError("");
+
+    try {
+      const { createNotesWordExport } = await import("./note-file");
+      const file = await createNotesWordExport(notes);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `notes-${new Date().toISOString().slice(0, 10)}.docx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setExportingNotes(false);
+    }
   }
 
   async function importNotes(event: ChangeEvent<HTMLInputElement>) {
@@ -263,6 +271,7 @@ export default function App() {
         throw new Error("Choose a JSON file smaller than 5 MB.");
       }
 
+      const { parseNotesImport } = await import("./note-file");
       const fields = parseNotesImport(await file.text());
       for (const noteFields of fields) {
         importedNotes.push(await createNote(noteFields));
@@ -346,10 +355,12 @@ export default function App() {
                 <button
                   className="nav-item"
                   type="button"
-                  onClick={exportNotes}
-                  disabled={notes.length === 0}
+                  onClick={() => void exportNotes()}
+                  disabled={notes.length === 0 || exportingNotes}
                 >
-                  Export notes
+                  {exportingNotes
+                    ? "Preparing Word document..."
+                    : "Export Word document"}
                 </button>
                 <button
                   className="nav-item"
@@ -357,7 +368,7 @@ export default function App() {
                   onClick={() => importInputRef.current?.click()}
                   disabled={importingNotes}
                 >
-                  {importingNotes ? "Importing..." : "Import notes"}
+                  {importingNotes ? "Importing..." : "Import JSON"}
                 </button>
                 <input
                   ref={importInputRef}

@@ -1,10 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { TextEncoder } from "util";
 import { io } from "socket.io-client";
 import App from "./App";
 import { parseRichTextDocument } from "./RichTextContent";
-import { createNotesExport, parseNotesImport } from "./note-file";
+import { createNotesWordExport, parseNotesImport } from "./note-file";
 
 jest.mock("socket.io-client", () => ({ io: jest.fn() }));
+
+if (typeof globalThis.TextEncoder === "undefined") {
+  Object.defineProperty(globalThis, "TextEncoder", { value: TextEncoder });
+}
 
 const socketMock = {
   on: jest.fn(),
@@ -21,17 +26,36 @@ const firstNote = {
 };
 
 describe("note file transfer", () => {
-  it("exports note content without account or database IDs and imports it", () => {
-    const exported = createNotesExport([firstNote]);
-    const parsed = JSON.parse(exported);
+  it("exports notes to a Word document", async () => {
+    const richNote = {
+      ...firstNote,
+      content: JSON.stringify({
+        format: "notes-rich-text",
+        version: 1,
+        fontSize: 18,
+        alignment: "left",
+        blocks: [
+          { type: "heading", runs: [{ text: "A heading", bold: true }] },
+          { type: "list-item", listType: "bullets", runs: [{ text: "A task" }] },
+        ],
+      }),
+    };
+    const exported = await createNotesWordExport([richNote]);
 
-    expect(parsed.format).toBe("notes-app-export");
-    expect(parsed.notes[0]).toEqual({
-      title: "First note",
-      content: "A little reminder",
+    expect(exported.type).toBe(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    expect(exported.size).toBeGreaterThan(0);
+  });
+
+  it("imports the app's JSON export without account or database IDs", () => {
+    const fileContent = JSON.stringify({
+      format: "notes-app-export",
+      version: 1,
+      notes: [{ title: "First note", content: "A little reminder" }],
     });
-    expect(parsed.notes[0].id).toBeUndefined();
-    expect(parseNotesImport(exported)).toEqual([
+
+    expect(parseNotesImport(fileContent)).toEqual([
       { title: "First note", content: "A little reminder" },
     ]);
   });
