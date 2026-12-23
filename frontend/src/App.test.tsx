@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
+import { parseRichTextDocument } from "./RichTextContent";
+import { createNotesExport, parseNotesImport } from "./note-file";
 
 const currentUser = { id: "user-1", email: "person@example.com" };
 const firstNote = {
@@ -9,6 +11,36 @@ const firstNote = {
   createdAt: "2026-12-08T12:00:00.000Z",
   updatedAt: "2026-12-08T12:00:00.000Z",
 };
+
+describe("note file transfer", () => {
+  it("exports note content without account or database IDs and imports it", () => {
+    const exported = createNotesExport([firstNote]);
+    const parsed = JSON.parse(exported);
+
+    expect(parsed.format).toBe("notes-app-export");
+    expect(parsed.notes[0]).toEqual({
+      title: "First note",
+      content: "A little reminder",
+    });
+    expect(parsed.notes[0].id).toBeUndefined();
+    expect(parseNotesImport(exported)).toEqual([
+      { title: "First note", content: "A little reminder" },
+    ]);
+  });
+
+  it("rejects malformed exports and invalid note fields", () => {
+    expect(() => parseNotesImport("not json")).toThrow("valid JSON");
+    expect(() =>
+      parseNotesImport(
+        JSON.stringify({
+          format: "notes-app-export",
+          version: 1,
+          notes: [{ title: "A", content: 42 }],
+        }),
+      ),
+    ).toThrow("Note 1 has invalid");
+  });
+});
 
 function response(status: number, body?: unknown) {
   return {
@@ -121,10 +153,22 @@ describe("Notes app", () => {
 
   it("edits and saves note title and rich text", async () => {
     const fetchMock = mockSignedIn();
+    const richContent = JSON.stringify({
+      format: "notes-rich-text",
+      version: 1,
+      fontSize: 24,
+      alignment: "center",
+      blocks: [
+        {
+          type: "paragraph",
+          runs: [{ text: "Updated text", bold: true }],
+        },
+      ],
+    });
     const updatedNote = {
       ...firstNote,
       title: "Updated note",
-      content: "**Updated text**",
+      content: richContent,
       updatedAt: "2026-12-09T12:00:00.000Z",
     };
     fetchMock.mockResolvedValueOnce(response(200, updatedNote));
@@ -135,20 +179,38 @@ describe("Notes app", () => {
       target: { value: "Updated note" },
     });
 
-    const editor = screen.getByLabelText("Note");
-    (editor as HTMLTextAreaElement).setSelectionRange(0, 8);
+    const editor = screen.getByRole("textbox", { name: "Note" });
+    const textNode = editor.querySelector("p")?.firstChild;
+    expect(textNode).not.toBeNull();
+
+    const selectionRange = document.createRange();
+    selectionRange.setStart(textNode!, 0);
+    selectionRange.setEnd(textNode!, 8);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(selectionRange);
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
-    expect(editor).toHaveValue("**A little** reminder");
-    fireEvent.change(editor, { target: { value: "**Updated text**" } });
+
+    expect(editor.querySelector("strong")).toHaveTextContent("A little");
+    editor.innerHTML = "<p><strong>Updated text</strong></p>";
+    fireEvent.input(editor);
+    fireEvent.change(screen.getByLabelText("Font size"), {
+      target: { value: "24" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Align center" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByText("Updated note")).toBeInTheDocument();
     expect(screen.getByText("Updated text").tagName).toBe("STRONG");
     expect(fetchMock.mock.calls[2][0]).toBe("/api/notes/note-1");
     expect(fetchMock.mock.calls[2][1].method).toBe("PATCH");
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
-      title: "Updated note",
-      content: "**Updated text**",
+    const requestBody = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(requestBody.title).toBe("Updated note");
+    expect(parseRichTextDocument(requestBody.content)).toMatchObject({
+      fontSize: 24,
+      alignment: "center",
+      blocks: [
+        { type: "paragraph", runs: [{ text: "Updated text", bold: true }] },
+      ],
     });
   });
 
