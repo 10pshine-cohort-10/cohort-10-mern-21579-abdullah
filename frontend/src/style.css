@@ -337,28 +337,29 @@ textarea {
   min-width: 0;
   flex-direction: column;
   align-items: stretch;
-  gap: 14px;
-  padding: 20px clamp(16px, 2vw, 24px) 22px;
+  gap: 10px;
+  padding: 16px clamp(14px, 1.5vw, 20px) 18px;
   border-bottom: 1px solid var(--line);
 }
 
 .new-note-button {
   width: 100%;
-  min-height: 60px;
+  min-height: 48px;
+  font-size: 16px;
   text-align: center;
 }
 
 .search-input {
-  min-height: 58px;
+  min-height: 46px;
   min-width: 0;
-  padding: 12px 16px;
+  padding: 9px 12px;
   background: var(--surface);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .note-count {
   color: var(--text-muted);
-  font-size: 15px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -373,24 +374,24 @@ textarea {
 
 .notes-pane-heading {
   display: flex;
-  min-height: 72px;
+  min-height: 58px;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
 .notes-pane-heading h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
 }
 
 .list-message {
   margin: 0;
-  padding: 24px 18px;
+  padding: 18px 14px;
   color: var(--text-muted);
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .notes-list {
@@ -401,7 +402,7 @@ textarea {
 
 .note-list-item {
   position: relative;
-  padding: 10px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -409,7 +410,7 @@ textarea {
   display: block;
   width: 100%;
   min-height: 0;
-  padding: 14px 18px;
+  padding: 10px 14px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   color: var(--text);
@@ -438,20 +439,20 @@ textarea {
 
 .note-list-title {
   overflow: hidden;
-  margin-bottom: 5px;
-  padding-right: 84px;
-  font-size: 18px;
+  margin-bottom: 4px;
+  padding-right: 74px;
+  font-size: 16px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .note-list-preview {
-  max-height: 72px;
+  max-height: 54px;
   overflow: hidden;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--text-muted);
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.45;
 }
 
@@ -466,21 +467,21 @@ textarea {
 
 .note-list-button .note-date {
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .note-item-actions {
   position: absolute;
-  top: 16px;
-  right: 10px;
+  top: 11px;
+  right: 8px;
 }
 
 .button-quiet {
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 30px;
+  padding: 4px 8px;
   border-color: transparent;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   background: transparent;
 }
@@ -502,19 +503,19 @@ textarea {
 
 .workspace-file-actions {
   display: flex;
-  min-height: 68px;
+  min-height: 56px;
   align-items: center;
   flex-shrink: 0;
   margin-top: auto;
-  padding: 10px clamp(16px, 2vw, 24px) 14px;
+  padding: 8px clamp(14px, 1.5vw, 20px) 10px;
   border-top: 1px solid var(--line);
 }
 
 .export-notes-button {
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: 38px;
+  padding: 6px 10px;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
   text-align: left;
 }
 
@@ -838,57 +839,60 @@ textarea {
   }
 
   .workspace-controls {
-    gap: 10px;
-    padding: 10px 12px 16px;
+    gap: 8px;
+    padding: 8px 10px 12px;
   }
 
   .new-note-button {
-    min-height: 56px;
+    min-height: 44px;
+    font-size: 15px;
   }
 
   .search-input {
-    min-height: 52px;
-    font-size: 16px;
+    min-height: 44px;
+    padding: 8px 11px;
+    font-size: 15px;
   }
 
   .notes-pane-heading {
-    min-height: 62px;
-    padding: 12px;
+    min-height: 52px;
+    padding: 10px;
   }
 
   .notes-pane-heading h2 {
-    font-size: 21px;
+    font-size: 19px;
   }
 
   .note-list-item {
-    padding: 8px 0;
+    padding: 5px 0;
   }
 
   .note-list-button {
-    padding: 12px;
+    padding: 9px 10px;
   }
 
   .note-list-title,
   .note-list-preview {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .note-list-button .note-date {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .note-item-actions {
-    top: 12px;
-    right: 6px;
+    top: 9px;
+    right: 4px;
   }
 
   .workspace-file-actions {
-    min-height: 60px;
-    padding: 8px 0 12px;
+    min-height: 52px;
+    padding: 6px 0 10px;
   }
 
   .export-notes-button {
-    padding-left: 8px;
+    min-height: 34px;
+    padding-left: 6px;
   }
 
   .note-form-section {
