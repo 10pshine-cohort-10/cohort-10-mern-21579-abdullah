@@ -103,9 +103,16 @@ function createBlockParagraph(
   list.listType = null;
 
   if (block.type === "heading") {
+    const heading =
+      block.level === 1
+        ? HeadingLevel.HEADING_2
+        : block.level === 2
+          ? HeadingLevel.HEADING_3
+          : HeadingLevel.HEADING_4;
+
     return new Paragraph({
       children,
-      heading: HeadingLevel.HEADING_2,
+      heading,
       alignment,
       spacing: { before: 160, after: 80 },
     });

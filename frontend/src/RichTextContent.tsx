@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import MarkdownContent from "./MarkdownContent";
+import { parseMarkdownRuns } from "./markdown-inline";
 
 export type TextRun = {
   text: string;
@@ -11,7 +12,7 @@ export type TextRun = {
 
 export type RichTextBlock =
   | { type: "paragraph"; runs: TextRun[] }
-  | { type: "heading"; runs: TextRun[] }
+  | { type: "heading"; level: 1 | 2 | 3; runs: TextRun[] }
   | { type: "quote"; runs: TextRun[] }
   | { type: "list-item"; listType: "bullets" | "numbers"; runs: TextRun[] };
 
@@ -26,6 +27,19 @@ export type RichTextDocument = {
 };
 
 const fontSizes = [14, 16, 18, 20, 24, 28];
+const blockTags = new Set([
+  "P",
+  "DIV",
+  "UL",
+  "OL",
+  "BLOCKQUOTE",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+]);
 
 export function createRichTextDocument(): RichTextDocument {
   return {
@@ -47,13 +61,12 @@ function readRuns(value: unknown): TextRun[] | null {
   const runs: TextRun[] = [];
   for (const item of value) {
     if (!isRecord(item) || typeof item.text !== "string") return null;
-    runs.push({
-      text: item.text,
-      bold: item.bold === true,
-      italic: item.italic === true,
-      underline: item.underline === true,
-      code: item.code === true,
-    });
+    const run: TextRun = { text: item.text };
+    if (item.bold === true) run.bold = true;
+    if (item.italic === true) run.italic = true;
+    if (item.underline === true) run.underline = true;
+    if (item.code === true) run.code = true;
+    runs.push(run);
   }
   return runs;
 }
@@ -75,10 +88,14 @@ export function parseRichTextDocument(value: string): RichTextDocument | null {
     const runs = readRuns(item.runs);
     if (!runs) return null;
 
-    if (item.type === "paragraph") blocks.push({ type: "paragraph", runs });
-    else if (item.type === "heading") blocks.push({ type: "heading", runs });
-    else if (item.type === "quote") blocks.push({ type: "quote", runs });
-    else if (
+    if (item.type === "paragraph") {
+      blocks.push({ type: "paragraph", runs });
+    } else if (item.type === "heading") {
+      const level = item.level === 2 || item.level === 3 ? item.level : 1;
+      blocks.push({ type: "heading", level, runs });
+    } else if (item.type === "quote") {
+      blocks.push({ type: "quote", runs });
+    } else if (
       item.type === "list-item" &&
       (item.listType === "bullets" || item.listType === "numbers")
     ) {
@@ -116,26 +133,13 @@ export function isRichTextDocumentEmpty(document: RichTextDocument): boolean {
   );
 }
 
-function markdownRuns(value: string): TextRun[] {
-  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`)/g;
-  return value.split(pattern).map((part) => {
-    if (
-      (part.startsWith("**") && part.endsWith("**")) ||
-      (part.startsWith("__") && part.endsWith("__"))
-    ) {
-      return { text: part.slice(2, -2), bold: true };
-    }
-    if (
-      (part.startsWith("*") && part.endsWith("*")) ||
-      (part.startsWith("_") && part.endsWith("_"))
-    ) {
-      return { text: part.slice(1, -1), italic: true };
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return { text: part.slice(1, -1), code: true };
-    }
-    return { text: part };
-  });
+export function richTextDocumentToPlainText(value: string): string {
+  const document =
+    parseRichTextDocument(value) ?? documentFromLegacyMarkdown(value);
+
+  return document.blocks
+    .map((block) => block.runs.map((run) => run.text).join(""))
+    .join("\n");
 }
 
 export function documentFromLegacyMarkdown(value: string): RichTextDocument {
@@ -144,27 +148,33 @@ export function documentFromLegacyMarkdown(value: string): RichTextDocument {
   for (const line of value.split("\n")) {
     if (!line.trim()) continue;
 
-    const heading = line.match(/^#{1,3}\s+(.+)$/);
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
     const quote = line.match(/^>\s?(.*)$/);
     const bullet = line.match(/^\s*[-*]\s+(.+)$/);
     const numbered = line.match(/^\s*\d+\.\s+(.+)$/);
 
-    if (heading) blocks.push({ type: "heading", runs: markdownRuns(heading[1]) });
-    else if (quote) blocks.push({ type: "quote", runs: markdownRuns(quote[1]) });
-    else if (bullet) {
+    if (heading) {
+      blocks.push({
+        type: "heading",
+        level: heading[1].length as 1 | 2 | 3,
+        runs: parseMarkdownRuns(heading[2]),
+      });
+    } else if (quote) {
+      blocks.push({ type: "quote", runs: parseMarkdownRuns(quote[1]) });
+    } else if (bullet) {
       blocks.push({
         type: "list-item",
         listType: "bullets",
-        runs: markdownRuns(bullet[1]),
+        runs: parseMarkdownRuns(bullet[1]),
       });
     } else if (numbered) {
       blocks.push({
         type: "list-item",
         listType: "numbers",
-        runs: markdownRuns(numbered[1]),
+        runs: parseMarkdownRuns(numbered[1]),
       });
     } else {
-      blocks.push({ type: "paragraph", runs: markdownRuns(line) });
+      blocks.push({ type: "paragraph", runs: parseMarkdownRuns(line) });
     }
   }
 
@@ -215,7 +225,7 @@ export function richTextDocumentToHtml(document: RichTextDocument): string {
 
     const tag =
       block.type === "heading"
-        ? "h2"
+        ? `h${block.level + 1}`
         : block.type === "quote"
           ? "blockquote"
           : "p";
@@ -228,7 +238,8 @@ export function richTextDocumentToHtml(document: RichTextDocument): string {
 
 function nodeRuns(node: Node, marks: Omit<TextRun, "text"> = {}): TextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
-    return node.textContent ? [{ text: node.textContent, ...marks }] : [];
+    const text = node.textContent?.replace(/\u200B/g, "") ?? "";
+    return text ? [{ text, ...marks }] : [];
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return [];
 
@@ -241,7 +252,25 @@ function nodeRuns(node: Node, marks: Omit<TextRun, "text"> = {}): TextRun[] {
   if (element.tagName === "U") nextMarks.underline = true;
   if (element.tagName === "CODE") nextMarks.code = true;
 
-  return Array.from(element.childNodes).flatMap((child) => nodeRuns(child, nextMarks));
+  const runs = Array.from(element.childNodes).flatMap((child) =>
+    nodeRuns(child, nextMarks),
+  );
+  const mergedRuns: TextRun[] = [];
+
+  for (const run of runs) {
+    const previous = mergedRuns[mergedRuns.length - 1];
+    const sameMarks =
+      previous &&
+      Boolean(previous.bold) === Boolean(run.bold) &&
+      Boolean(previous.italic) === Boolean(run.italic) &&
+      Boolean(previous.underline) === Boolean(run.underline) &&
+      Boolean(previous.code) === Boolean(run.code);
+
+    if (sameMarks) previous.text += run.text;
+    else mergedRuns.push({ ...run });
+  }
+
+  return mergedRuns;
 }
 
 export function richTextDocumentFromHtml(
@@ -249,16 +278,29 @@ export function richTextDocumentFromHtml(
   fontSize: number,
   alignment: TextAlignment,
 ): RichTextDocument {
-  const body = new DOMParser().parseFromString(html, "text/html").body;
+  const body = document.createElement("div");
+  body.innerHTML = html;
   const blocks: RichTextBlock[] = [];
 
-  for (const node of Array.from(body.childNodes)) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent?.trim();
-      if (text) blocks.push({ type: "paragraph", runs: [{ text }] });
-      continue;
+  function runsForBlock(element: Element): TextRun[] {
+    const children = Array.from(element.childNodes);
+    if (
+      children.length === 1 &&
+      children[0].nodeType === Node.ELEMENT_NODE &&
+      (children[0] as Element).tagName === "BR"
+    ) {
+      return [];
     }
-    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    return nodeRuns(element);
+  }
+
+  function appendNode(node: Node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent ?? "";
+      if (text.trim()) blocks.push({ type: "paragraph", runs: [{ text }] });
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
 
     const element = node as Element;
     const tag = element.tagName;
@@ -266,34 +308,65 @@ export function richTextDocumentFromHtml(
       const listType = tag === "OL" ? "numbers" : "bullets";
       for (const item of Array.from(element.children)) {
         if (item.tagName === "LI") {
-          blocks.push({
-            type: "list-item",
-            listType,
-            runs: nodeRuns(item),
-          });
+          blocks.push({ type: "list-item", listType, runs: runsForBlock(item) });
         }
       }
-    } else if (/^H[1-6]$/.test(tag)) {
-      blocks.push({ type: "heading", runs: nodeRuns(element) });
-    } else if (tag === "BLOCKQUOTE") {
-      blocks.push({ type: "quote", runs: nodeRuns(element) });
-    } else {
-      blocks.push({ type: "paragraph", runs: nodeRuns(element) });
+      return;
     }
+
+    if (/^H[1-6]$/.test(tag)) {
+      const headingNumber = Number(tag.slice(1));
+      const level = Math.min(Math.max(headingNumber - 1, 1), 3) as 1 | 2 | 3;
+      blocks.push({ type: "heading", level, runs: runsForBlock(element) });
+      return;
+    }
+
+    if (tag === "BLOCKQUOTE") {
+      const nestedBlocks = Array.from(element.children).filter(
+        (child) => child.tagName === "P" || child.tagName === "DIV",
+      );
+      if (nestedBlocks.length > 0) {
+        for (const child of nestedBlocks) {
+          blocks.push({ type: "quote", runs: runsForBlock(child) });
+        }
+      } else {
+        blocks.push({ type: "quote", runs: runsForBlock(element) });
+      }
+      return;
+    }
+
+    const hasNestedBlocks =
+      tag === "DIV" &&
+      Array.from(element.children).some((child) => blockTags.has(child.tagName));
+    if (hasNestedBlocks) {
+      for (const child of Array.from(element.childNodes)) appendNode(child);
+      return;
+    }
+
+    blocks.push({ type: "paragraph", runs: runsForBlock(element) });
   }
+
+  for (const node of Array.from(body.childNodes)) appendNode(node);
 
   return {
     format: "notes-rich-text",
     version: 1,
     fontSize: fontSizes.includes(fontSize) ? fontSize : 18,
     alignment,
-    blocks,
+    blocks: blocks.some((block) => block.runs.some((run) => run.text.trim()))
+      ? blocks
+      : [],
   };
 }
 
 function renderRuns(runs: TextRun[], prefix: string): ReactNode[] {
   return runs.map((run, index) => {
-    let content: ReactNode = run.text;
+    const contentParts = run.text.split("\n").flatMap((part, partIndex) =>
+      partIndex === 0
+        ? [part]
+        : [<br key={`${prefix}-${index}-break-${partIndex}`} />, part],
+    );
+    let content: ReactNode = contentParts;
     if (run.code) content = <code>{content}</code>;
     if (run.underline) content = <u>{content}</u>;
     if (run.italic) content = <em>{content}</em>;
@@ -328,8 +401,10 @@ function renderBlocks(blocks: RichTextBlock[]): ReactNode[] {
     }
 
     const content = renderRuns(block.runs, `run-${index}`);
-    if (block.type === "heading") rendered.push(<h2 key={`block-${index}`}>{content}</h2>);
-    else if (block.type === "quote") {
+    if (block.type === "heading") {
+      const Heading = `h${block.level + 1}` as "h2" | "h3" | "h4";
+      rendered.push(<Heading key={`block-${index}`}>{content}</Heading>);
+    } else if (block.type === "quote") {
       rendered.push(<blockquote key={`block-${index}`}>{content}</blockquote>);
     } else {
       rendered.push(<p key={`block-${index}`}>{content}</p>);

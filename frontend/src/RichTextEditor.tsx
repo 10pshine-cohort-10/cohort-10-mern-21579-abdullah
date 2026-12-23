@@ -21,12 +21,13 @@ export default function RichTextEditor({
   onChange,
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
-  const lastValueRef = useRef<string | null>(null);
+  const lastLoadedValueRef = useRef<string | null>(null);
+  const lastSerializedValueRef = useRef<string | null>(null);
   const [fontSize, setFontSize] = useState(18);
   const [alignment, setAlignment] = useState<TextAlignment>("left");
 
   useEffect(() => {
-    if (lastValueRef.current === value) return;
+    if (lastLoadedValueRef.current === value) return;
 
     const savedDocument = parseRichTextDocument(value);
     const document = savedDocument ?? documentFromLegacyMarkdown(value);
@@ -35,7 +36,8 @@ export default function RichTextEditor({
     if (editor) editor.innerHTML = richTextDocumentToHtml(document);
     setFontSize(document.fontSize);
     setAlignment(document.alignment);
-    lastValueRef.current = value;
+    lastLoadedValueRef.current = value;
+    lastSerializedValueRef.current = serializeRichTextDocument(document);
   }, [value]);
 
   function saveEditor(
@@ -51,7 +53,10 @@ export default function RichTextEditor({
       nextAlignment,
     );
     const nextValue = serializeRichTextDocument(document);
-    lastValueRef.current = nextValue;
+    if (nextValue === lastSerializedValueRef.current) return;
+
+    lastLoadedValueRef.current = nextValue;
+    lastSerializedValueRef.current = nextValue;
     onChange(nextValue);
   }
 
@@ -80,17 +85,50 @@ export default function RichTextEditor({
     const current = getEditorRange();
     if (!current) return;
 
-    const wrapper = document.createElement(tagName);
     if (current.range.collapsed) {
-      const lineBreak = document.createElement("br");
-      wrapper.append(lineBreak);
+      const wrapper = document.createElement(tagName);
+      const placeholder = document.createTextNode("\u200B");
+      wrapper.append(placeholder);
       current.range.insertNode(wrapper);
-      current.range.setStart(wrapper, 0);
+      current.range.setStart(placeholder, 1);
       current.range.collapse(true);
     } else {
-      wrapper.append(current.range.extractContents());
-      current.range.insertNode(wrapper);
-      current.range.selectNodeContents(wrapper);
+      const textNodes: Text[] = [];
+      const walker = document.createTreeWalker(
+        current.editor,
+        NodeFilter.SHOW_TEXT,
+      );
+
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        if (node.data && current.range.intersectsNode(node)) {
+          textNodes.push(node);
+        }
+      }
+
+      const wrappers: HTMLElement[] = [];
+      for (const node of textNodes.reverse()) {
+        const startOffset =
+          current.range.startContainer === node ? current.range.startOffset : 0;
+        const endOffset =
+          current.range.endContainer === node
+            ? current.range.endOffset
+            : node.length;
+        if (endOffset <= startOffset) continue;
+
+        if (endOffset < node.length) node.splitText(endOffset);
+        const selectedText =
+          startOffset > 0 ? node.splitText(startOffset) : node;
+        const wrapper = document.createElement(tagName);
+        selectedText.parentNode?.replaceChild(wrapper, selectedText);
+        wrapper.append(selectedText);
+        wrappers.unshift(wrapper);
+      }
+
+      if (wrappers.length > 0) {
+        current.range.setStartBefore(wrappers[0]);
+        current.range.setEndAfter(wrappers[wrappers.length - 1]);
+      }
     }
 
     current.selection.removeAllRanges();
@@ -103,22 +141,43 @@ export default function RichTextEditor({
     const current = getEditorRange();
     if (!current) return;
 
-    const selectedText = current.selection.toString();
-    const items = selectedText ? selectedText.split("\n") : [""];
     const list = document.createElement("ul");
-    for (const item of items) {
-      const listItem = document.createElement("li");
-      if (item) listItem.textContent = item;
-      else listItem.append(document.createElement("br"));
-      list.append(listItem);
+    const selectedBlocks = Array.from(current.editor.children).filter(
+      (element) =>
+        ["P", "DIV", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(
+          element.tagName,
+        ) && current.range.intersectsNode(element),
+    );
+
+    if (selectedBlocks.length > 0) {
+      for (const block of selectedBlocks) {
+        const item = document.createElement("li");
+        while (block.firstChild) item.append(block.firstChild);
+        if (item.childNodes.length === 0) item.append(document.createElement("br"));
+        list.append(item);
+      }
+
+      const firstBlock = selectedBlocks[0];
+      firstBlock.replaceWith(list);
+      for (const block of selectedBlocks.slice(1)) block.remove();
+    } else {
+      const item = document.createElement("li");
+      if (current.range.collapsed) {
+        item.append(document.createElement("br"));
+      } else {
+        item.append(current.range.extractContents());
+      }
+      list.append(item);
+      current.range.insertNode(list);
     }
 
-    current.range.deleteContents();
-    current.range.insertNode(list);
     const lastItem = list.lastElementChild;
     if (lastItem) {
-      current.range.selectNodeContents(lastItem);
-      current.range.collapse(false);
+      const nextRange = document.createRange();
+      nextRange.selectNodeContents(lastItem);
+      nextRange.collapse(false);
+      current.range.setStart(nextRange.startContainer, nextRange.startOffset);
+      current.range.collapse(true);
     }
     current.selection.removeAllRanges();
     current.selection.addRange(current.range);
@@ -131,7 +190,9 @@ export default function RichTextEditor({
     const current = getEditorRange();
     if (!current) return;
 
-    const pastedText = event.clipboardData.getData("text/plain");
+    const pastedText = event.clipboardData
+      .getData("text/plain")
+      .replace(/\r\n?/g, "\n");
     const textNode = document.createTextNode(pastedText);
     current.range.deleteContents();
     current.range.insertNode(textNode);

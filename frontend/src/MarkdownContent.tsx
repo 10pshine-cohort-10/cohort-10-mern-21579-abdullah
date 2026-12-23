@@ -1,28 +1,13 @@
 import type { ReactNode } from "react";
-
-const inlinePattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`)/g;
+import { parseMarkdownRuns } from "./markdown-inline";
 
 function renderInline(text: string, prefix: string): ReactNode[] {
-  return text.split(inlinePattern).map((part, index) => {
-    const key = `${prefix}-${index}`;
-
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return <strong key={key}>{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith("__") && part.endsWith("__")) {
-      return <strong key={key}>{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith("*") && part.endsWith("*")) {
-      return <em key={key}>{part.slice(1, -1)}</em>;
-    }
-    if (part.startsWith("_") && part.endsWith("_")) {
-      return <em key={key}>{part.slice(1, -1)}</em>;
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return <code key={key}>{part.slice(1, -1)}</code>;
-    }
-
-    return part;
+  return parseMarkdownRuns(text).map((run, index) => {
+    let content: ReactNode = run.text;
+    if (run.code) content = <code>{content}</code>;
+    if (run.italic) content = <em>{content}</em>;
+    if (run.bold) content = <strong>{content}</strong>;
+    return <span key={`${prefix}-${index}`}>{content}</span>;
   });
 }
 
