@@ -2,11 +2,11 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import AuthForm from "./AuthForm";
 import {
+  ApiError,
   createNote,
   deleteNote,
   getCurrentUser,
@@ -14,9 +14,10 @@ import {
   logoutUser,
   updateNote,
 } from "./api";
-import RichTextContent from "./RichTextContent";
+import RichTextContent, {
+  richTextDocumentToPlainText,
+} from "./RichTextContent";
 import RichTextEditor from "./RichTextEditor";
-import { createNotesExport, parseNotesImport } from "./note-file";
 import type { AuthUser, Note, NoteFields } from "./types";
 
 function getErrorMessage(error: unknown): string {
@@ -33,42 +34,70 @@ export default function App() {
   const [originalFields, setOriginalFields] = useState<NoteFields | null>(null);
   const [checkingUser, setCheckingUser] = useState(true);
   const [loadingNotes, setLoadingNotes] = useState(false);
-  const [importingNotes, setImportingNotes] = useState(false);
+  const [exportingNotes, setExportingNotes] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const importInputRef = useRef<HTMLInputElement>(null);
+  const sessionGenerationRef = useRef(0);
+  const editorSessionRef = useRef(0);
+  const editorRevisionRef = useRef(0);
+  const editorFieldsRef = useRef({ title: "", content: "" });
 
   const hasUnsavedChanges =
     originalFields !== null &&
     (title !== originalFields.title || content !== originalFields.content);
+  const normalizedSearchQuery = searchQuery
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
   const visibleNotes = notes.filter((note) => {
-    const searchText = `${note.title} ${note.content}`.toLowerCase();
-    return searchText.includes(searchQuery.trim().toLowerCase());
+    const searchText = `${note.title} ${richTextDocumentToPlainText(
+      note.content,
+    )}`
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+    return searchText.includes(normalizedSearchQuery);
   });
 
   useEffect(() => {
     let isActive = true;
+    const requestGeneration = sessionGenerationRef.current;
 
     async function loadUserAndNotes() {
       try {
         const currentUser = await getCurrentUser();
-        if (!isActive) return;
+        if (!isActive || requestGeneration !== sessionGenerationRef.current) {
+          return;
+        }
 
         setUser(currentUser);
         if (currentUser) {
           setLoadingNotes(true);
+          const editorRevision = editorRevisionRef.current;
           const loadedNotes = await getNotes();
+          if (
+            !isActive ||
+            requestGeneration !== sessionGenerationRef.current
+          ) {
+            return;
+          }
+
           setNotes(loadedNotes);
 
-          if (loadedNotes.length === 0) {
+          if (
+            loadedNotes.length === 0 &&
+            editorRevisionRef.current === editorRevision
+          ) {
             startNewNote();
           }
         }
       } catch (requestError) {
-        if (isActive) setError(getErrorMessage(requestError));
+        if (isActive) reportRequestError(requestError, requestGeneration);
       } finally {
-        if (isActive) {
+        if (
+          isActive &&
+          requestGeneration === sessionGenerationRef.current
+        ) {
           setCheckingUser(false);
           setLoadingNotes(false);
         }
@@ -82,25 +111,48 @@ export default function App() {
   }, []);
 
   async function handleAuthenticated(authenticatedUser: AuthUser) {
+    const requestGeneration = ++sessionGenerationRef.current;
+    editorSessionRef.current += 1;
+    editorRevisionRef.current += 1;
+    editorFieldsRef.current = { title: "", content: "" };
+
     setUser(authenticatedUser);
+    setNotes([]);
+    setTitle("");
+    setContent("");
+    setEditingId(null);
+    setIsCreating(false);
+    setOriginalFields(null);
+    setSearchQuery("");
     setError("");
     setLoadingNotes(true);
+    const editorRevision = editorRevisionRef.current;
 
     try {
       const loadedNotes = await getNotes();
+      if (requestGeneration !== sessionGenerationRef.current) return;
+
       setNotes(loadedNotes);
 
-      if (loadedNotes.length === 0) {
+      if (
+        loadedNotes.length === 0 &&
+        editorRevisionRef.current === editorRevision
+      ) {
         startNewNote();
       }
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      reportRequestError(requestError, requestGeneration);
     } finally {
-      setLoadingNotes(false);
+      if (requestGeneration === sessionGenerationRef.current) {
+        setLoadingNotes(false);
+      }
     }
   }
 
   function resetForm() {
+    editorSessionRef.current += 1;
+    editorRevisionRef.current += 1;
+    editorFieldsRef.current = { title: "", content: "" };
     setTitle("");
     setContent("");
     setEditingId(null);
@@ -116,11 +168,7 @@ export default function App() {
       return;
     }
 
-    setTitle("");
-    setContent("");
-    setEditingId(null);
-    setOriginalFields({ title: "", content: "" });
-    setIsCreating(true);
+    beginEditorSession("", "", null, true);
     setError("");
   }
 
@@ -132,11 +180,7 @@ export default function App() {
       return;
     }
 
-    setTitle("");
-    setContent("");
-    setEditingId(null);
-    setOriginalFields({ title: "", content: "" });
-    setIsCreating(true);
+    beginEditorSession("", "", null, true);
     setError("");
   }
 
@@ -148,113 +192,238 @@ export default function App() {
       return;
     }
 
-    setTitle(note.title);
-    setContent(note.content);
-    setEditingId(note.id);
-    setOriginalFields({ title: note.title, content: note.content });
-    setIsCreating(false);
+    beginEditorSession(note.title, note.content, note.id, false);
     setError("");
+  }
+
+  function beginEditorSession(
+    nextTitle: string,
+    nextContent: string,
+    nextEditingId: string | null,
+    nextIsCreating: boolean,
+  ) {
+    editorSessionRef.current += 1;
+    editorRevisionRef.current += 1;
+    editorFieldsRef.current = { title: nextTitle, content: nextContent };
+    setTitle(nextTitle);
+    setContent(nextContent);
+    setEditingId(nextEditingId);
+    setOriginalFields({ title: nextTitle, content: nextContent });
+    setIsCreating(nextIsCreating);
+  }
+
+  function updateTitle(nextTitle: string) {
+    editorRevisionRef.current += 1;
+    editorFieldsRef.current = { ...editorFieldsRef.current, title: nextTitle };
+    setTitle(nextTitle);
+  }
+
+  function updateContent(nextContent: string) {
+    editorRevisionRef.current += 1;
+    editorFieldsRef.current = { ...editorFieldsRef.current, content: nextContent };
+    setContent(nextContent);
+  }
+
+  function clearSignedInWorkspace() {
+    resetForm();
+    setUser(null);
+    setNotes([]);
+    setSearchQuery("");
+    setCheckingUser(false);
+    setLoadingNotes(false);
+    setExportingNotes(false);
+    setSaving(false);
+  }
+
+  function reportRequestError(
+    requestError: unknown,
+    requestGeneration: number,
+  ) {
+    if (requestGeneration !== sessionGenerationRef.current) return;
+
+    if (requestError instanceof ApiError && requestError.status === 401) {
+      sessionGenerationRef.current += 1;
+      clearSignedInWorkspace();
+    }
+
+    setError(getErrorMessage(requestError));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const requestGeneration = sessionGenerationRef.current;
+    const editorSession = editorSessionRef.current;
+    const submittedTitle = title;
+    const submittedContent = content;
+    const submittedFields = { title: title.trim(), content };
+    const submittedEditingId = editingId;
+
     setSaving(true);
     setError("");
 
     try {
-      const fields = { title: title.trim(), content };
-      const savedNote = editingId
-        ? await updateNote(editingId, fields)
-        : await createNote(fields);
+      const savedNote = submittedEditingId
+        ? await updateNote(submittedEditingId, submittedFields)
+        : await createNote(submittedFields);
+
+      if (requestGeneration !== sessionGenerationRef.current) return;
 
       setNotes((currentNotes) => [
         savedNote,
         ...currentNotes.filter((note) => note.id !== savedNote.id),
       ]);
-      resetForm();
+
+      if (editorSessionRef.current === editorSession) {
+        const editorStillMatchesSubmission =
+          editorFieldsRef.current.title === submittedTitle &&
+          editorFieldsRef.current.content === submittedContent;
+
+        if (editorStillMatchesSubmission) {
+          resetForm();
+        } else {
+          setEditingId(savedNote.id);
+          setIsCreating(false);
+          setOriginalFields(submittedFields);
+        }
+      }
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      reportRequestError(requestError, requestGeneration);
     } finally {
-      setSaving(false);
+      if (requestGeneration === sessionGenerationRef.current) {
+        setSaving(false);
+      }
     }
   }
 
   async function handleDelete(note: Note) {
     if (!window.confirm("Delete this note?")) return;
 
+    const requestGeneration = sessionGenerationRef.current;
+    const editorSession = editorSessionRef.current;
+    const wasEditingDeletedNote = editingId === note.id;
     setError("");
 
     try {
       await deleteNote(note.id);
+      if (requestGeneration !== sessionGenerationRef.current) return;
+
       setNotes((currentNotes) =>
         currentNotes.filter((currentNote) => currentNote.id !== note.id),
       );
 
-      if (editingId === note.id) resetForm();
+      if (
+        wasEditingDeletedNote &&
+        editorSessionRef.current === editorSession
+      ) {
+        resetForm();
+      }
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      reportRequestError(requestError, requestGeneration);
     }
   }
 
   async function handleLogout() {
-    try {
-      await logoutUser();
-      setUser(null);
-      setNotes([]);
-      setSearchQuery("");
-      resetForm();
-      setError("");
-    } catch (requestError) {
-      setError(getErrorMessage(requestError));
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("Discard your unsaved changes and log out?")
+    ) {
+      return;
     }
-  }
 
-  function exportNotes() {
-    if (notes.length === 0) return;
+    const previousWorkspace = {
+      user,
+      notes,
+      title,
+      content,
+      editingId,
+      isCreating,
+      originalFields,
+      searchQuery,
+      loadingNotes,
+    };
+    const requestGeneration = ++sessionGenerationRef.current;
 
-    const file = new Blob([createNotesExport(notes)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `notes-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function importNotes(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    const importedNotes: Note[] = [];
-    setImportingNotes(true);
+    clearSignedInWorkspace();
     setError("");
 
     try {
-      if (file.size > 5_000_000) {
-        throw new Error("Choose a JSON file smaller than 5 MB.");
+      await logoutUser();
+    } catch (requestError) {
+      if (requestGeneration !== sessionGenerationRef.current) return;
+
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        reportRequestError(requestError, requestGeneration);
+        return;
       }
 
-      const fields = parseNotesImport(await file.text());
-      for (const noteFields of fields) {
-        importedNotes.push(await createNote(noteFields));
+      editorSessionRef.current += 1;
+      editorRevisionRef.current += 1;
+      editorFieldsRef.current = {
+        title: previousWorkspace.title,
+        content: previousWorkspace.content,
+      };
+      setUser(previousWorkspace.user);
+      setNotes(previousWorkspace.notes);
+      setTitle(previousWorkspace.title);
+      setContent(previousWorkspace.content);
+      setEditingId(previousWorkspace.editingId);
+      setIsCreating(previousWorkspace.isCreating);
+      setOriginalFields(previousWorkspace.originalFields);
+      setSearchQuery(previousWorkspace.searchQuery);
+      setError(getErrorMessage(requestError));
+
+      if (previousWorkspace.loadingNotes && previousWorkspace.user) {
+        setLoadingNotes(true);
+        const editorRevision = editorRevisionRef.current;
+
+        try {
+          const loadedNotes = await getNotes();
+          if (requestGeneration !== sessionGenerationRef.current) return;
+
+          setNotes(loadedNotes);
+          if (
+            loadedNotes.length === 0 &&
+            editorRevisionRef.current === editorRevision
+          ) {
+            startNewNote();
+          }
+        } catch (loadError) {
+          reportRequestError(loadError, requestGeneration);
+        } finally {
+          if (requestGeneration === sessionGenerationRef.current) {
+            setLoadingNotes(false);
+          }
+        }
       }
-      setSearchQuery("");
+    }
+  }
+
+  async function exportNotes() {
+    if (notes.length === 0) return;
+
+    const requestGeneration = sessionGenerationRef.current;
+    setExportingNotes(true);
+    setError("");
+
+    try {
+      const { createNotesWordExport } = await import("./word-export");
+      const file = await createNotesWordExport(notes);
+      if (requestGeneration !== sessionGenerationRef.current) return;
+
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `notes-${new Date().toISOString().slice(0, 10)}.docx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (requestError) {
-      const message = getErrorMessage(requestError);
-      setError(
-        importedNotes.length > 0
-          ? `Imported ${importedNotes.length} notes before an error: ${message}`
-          : message,
-      );
-    } finally {
-      if (importedNotes.length > 0) {
-        setNotes((currentNotes) => [...importedNotes, ...currentNotes]);
+      if (requestGeneration === sessionGenerationRef.current) {
+        setError(getErrorMessage(requestError));
       }
-      setImportingNotes(false);
-      input.value = "";
+    } finally {
+      if (requestGeneration === sessionGenerationRef.current) {
+        setExportingNotes(false);
+      }
     }
   }
 
@@ -315,27 +484,13 @@ export default function App() {
                 <button
                   className="nav-item"
                   type="button"
-                  onClick={exportNotes}
-                  disabled={notes.length === 0}
+                  onClick={() => void exportNotes()}
+                  disabled={notes.length === 0 || exportingNotes}
                 >
-                  Export notes
+                  {exportingNotes
+                    ? "Preparing Word document..."
+                    : "Export Word document"}
                 </button>
-                <button
-                  className="nav-item"
-                  type="button"
-                  onClick={() => importInputRef.current?.click()}
-                  disabled={importingNotes}
-                >
-                  {importingNotes ? "Importing..." : "Import notes"}
-                </button>
-                <input
-                  ref={importInputRef}
-                  className="visually-hidden"
-                  type="file"
-                  accept="application/json,.json"
-                  aria-label="Import notes file"
-                  onChange={(event) => void importNotes(event)}
-                />
               </div>
             </aside>
 
@@ -439,11 +594,11 @@ export default function App() {
                       id="note-title"
                       maxLength={200}
                       value={title}
-                      onChange={(event) => setTitle(event.target.value)}
+                      onChange={(event) => updateTitle(event.target.value)}
                       placeholder="Note title"
                     />
 
-                    <RichTextEditor value={content} onChange={setContent} />
+                    <RichTextEditor value={content} onChange={updateContent} />
                   </form>
                 </section>
               ) : notes.length === 0 ? (

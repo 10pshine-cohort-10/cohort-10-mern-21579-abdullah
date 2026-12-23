@@ -1,5 +1,5 @@
 :root {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Segoe UI", Tahoma, sans-serif;
   color: #222;
   background: #f4f4f4;
   font-synthesis: none;
@@ -158,6 +158,7 @@ textarea {
 
 .rich-text-content {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .rich-text-content > :last-child {
@@ -554,8 +555,15 @@ textarea {
   cursor: text;
 }
 
+.rich-text-input:focus-visible {
+  outline: 2px solid #222;
+  outline-offset: 3px;
+}
+
 .rich-text-input p,
 .rich-text-input h2,
+.rich-text-input h3,
+.rich-text-input h4,
 .rich-text-input blockquote,
 .rich-text-input ul,
 .rich-text-input ol {

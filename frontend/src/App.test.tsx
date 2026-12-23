@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
 import { parseRichTextDocument } from "./RichTextContent";
-import { createNotesExport, parseNotesImport } from "./note-file";
 
 const currentUser = { id: "user-1", email: "person@example.com" };
 const firstNote = {
@@ -11,36 +10,6 @@ const firstNote = {
   createdAt: "2026-12-08T12:00:00.000Z",
   updatedAt: "2026-12-08T12:00:00.000Z",
 };
-
-describe("note file transfer", () => {
-  it("exports note content without account or database IDs and imports it", () => {
-    const exported = createNotesExport([firstNote]);
-    const parsed = JSON.parse(exported);
-
-    expect(parsed.format).toBe("notes-app-export");
-    expect(parsed.notes[0]).toEqual({
-      title: "First note",
-      content: "A little reminder",
-    });
-    expect(parsed.notes[0].id).toBeUndefined();
-    expect(parseNotesImport(exported)).toEqual([
-      { title: "First note", content: "A little reminder" },
-    ]);
-  });
-
-  it("rejects malformed exports and invalid note fields", () => {
-    expect(() => parseNotesImport("not json")).toThrow("valid JSON");
-    expect(() =>
-      parseNotesImport(
-        JSON.stringify({
-          format: "notes-app-export",
-          version: 1,
-          notes: [{ title: "A", content: 42 }],
-        }),
-      ),
-    ).toThrow("Note 1 has invalid");
-  });
-});
 
 function response(status: number, body?: unknown) {
   return {
