@@ -1,8 +1,6 @@
 import {
   useEffect,
-  useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import { io } from "socket.io-client";
@@ -33,12 +31,10 @@ export default function App() {
   const [originalFields, setOriginalFields] = useState<NoteFields | null>(null);
   const [checkingUser, setCheckingUser] = useState(true);
   const [loadingNotes, setLoadingNotes] = useState(false);
-  const [importingNotes, setImportingNotes] = useState(false);
   const [exportingNotes, setExportingNotes] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const importInputRef = useRef<HTMLInputElement>(null);
 
   const hasUnsavedChanges =
     originalFields !== null &&
@@ -242,7 +238,7 @@ export default function App() {
     setError("");
 
     try {
-      const { createNotesWordExport } = await import("./note-file");
+      const { createNotesWordExport } = await import("./word-export");
       const file = await createNotesWordExport(notes);
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
@@ -254,42 +250,6 @@ export default function App() {
       setError(getErrorMessage(requestError));
     } finally {
       setExportingNotes(false);
-    }
-  }
-
-  async function importNotes(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    const importedNotes: Note[] = [];
-    setImportingNotes(true);
-    setError("");
-
-    try {
-      if (file.size > 5_000_000) {
-        throw new Error("Choose a JSON file smaller than 5 MB.");
-      }
-
-      const { parseNotesImport } = await import("./note-file");
-      const fields = parseNotesImport(await file.text());
-      for (const noteFields of fields) {
-        importedNotes.push(await createNote(noteFields));
-      }
-      setSearchQuery("");
-    } catch (requestError) {
-      const message = getErrorMessage(requestError);
-      setError(
-        importedNotes.length > 0
-          ? `Imported ${importedNotes.length} notes before an error: ${message}`
-          : message,
-      );
-    } finally {
-      if (importedNotes.length > 0) {
-        setNotes((currentNotes) => [...importedNotes, ...currentNotes]);
-      }
-      setImportingNotes(false);
-      input.value = "";
     }
   }
 
@@ -320,40 +280,107 @@ export default function App() {
           </div>
         ) : user ? (
           <>
-            <aside className="workspace-sidebar" aria-label="Notes navigation">
-              <button
-                className="new-note-button"
-                type="button"
-                onClick={startNewNote}
+            <aside className="notes-column" aria-label="Notes list">
+              {error && (
+                <p className="error-message workspace-error" role="alert">
+                  {error}
+                </p>
+              )}
+
+              <section
+                className="workspace-controls"
+                aria-label="Notes controls"
               >
-                + New note
-              </button>
-
-              <label className="visually-hidden" htmlFor="note-search">
-                Search notes
-              </label>
-              <input
-                id="note-search"
-                className="search-input"
-                type="search"
-                placeholder="Search by title or content"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-              />
-
-              <button
-                className="nav-item nav-item-active"
-                type="button"
-                aria-current="page"
-                onClick={() => setSearchQuery("")}
-              >
-                <span>All notes</span>
-                <span className="nav-count">{notes.length}</span>
-              </button>
-
-              <div className="sidebar-file-actions">
                 <button
-                  className="nav-item"
+                  className="new-note-button"
+                  type="button"
+                  onClick={startNewNote}
+                >
+                  + New note
+                </button>
+
+                <label className="visually-hidden" htmlFor="note-search">
+                  Search notes
+                </label>
+                <input
+                  id="note-search"
+                  className="search-input"
+                  type="search"
+                  placeholder="Search by title or content"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </section>
+
+              <section className="notes-pane" aria-labelledby="notes-title">
+                <div className="notes-pane-heading">
+                  <h2 id="notes-title">Notes</h2>
+                  <span
+                    className="note-count"
+                    aria-label={`${visibleNotes.length} notes`}
+                  >
+                    {visibleNotes.length}
+                  </span>
+                </div>
+
+                {loadingNotes ? (
+                  <div className="notes-loading" role="status">
+                    <span className="loading-line" />
+                    <span className="loading-line loading-line-medium" />
+                    <span className="loading-line loading-line-short" />
+                    <span className="visually-hidden">Loading notes...</span>
+                  </div>
+                ) : notes.length === 0 ? (
+                  <p className="list-message">No notes yet.</p>
+                ) : visibleNotes.length === 0 ? (
+                  <p className="list-message">No notes match your search.</p>
+                ) : (
+                  <ul className="notes-list">
+                    {visibleNotes.map((note) => (
+                      <li className="note-list-item" key={note.id}>
+                        <button
+                          className={`note-list-button ${
+                            editingId === note.id
+                              ? "note-list-button-active"
+                              : ""
+                          }`}
+                          type="button"
+                          aria-label={`Open ${note.title || "Untitled note"}`}
+                          aria-pressed={editingId === note.id}
+                          onClick={() => startEditing(note)}
+                        >
+                          <span className="note-list-title">
+                            {note.title || "Untitled note"}
+                          </span>
+                          <div className="note-list-preview">
+                            {note.content ? (
+                              <RichTextContent value={note.content} />
+                            ) : (
+                              "No content"
+                            )}
+                          </div>
+                          <span className="note-date">
+                            Updated {new Date(note.updatedAt).toLocaleDateString()}
+                          </span>
+                        </button>
+                        <div className="note-item-actions">
+                          <button
+                            className="button-quiet button-delete"
+                            type="button"
+                            onClick={() => void handleDelete(note)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <footer className="workspace-file-actions">
+                <button
+                  className="button-quiet export-notes-button"
                   type="button"
                   onClick={() => void exportNotes()}
                   disabled={notes.length === 0 || exportingNotes}
@@ -362,96 +389,10 @@ export default function App() {
                     ? "Preparing Word document..."
                     : "Export Word document"}
                 </button>
-                <button
-                  className="nav-item"
-                  type="button"
-                  onClick={() => importInputRef.current?.click()}
-                  disabled={importingNotes}
-                >
-                  {importingNotes ? "Importing..." : "Import JSON"}
-                </button>
-                <input
-                  ref={importInputRef}
-                  className="visually-hidden"
-                  type="file"
-                  accept="application/json,.json"
-                  aria-label="Import notes file"
-                  onChange={(event) => void importNotes(event)}
-                />
-              </div>
+              </footer>
             </aside>
 
-            <section className="notes-pane" aria-labelledby="notes-title">
-              <div className="notes-pane-heading">
-                <h2 id="notes-title">Notes</h2>
-                <span
-                  className="note-count"
-                  aria-label={`${visibleNotes.length} notes`}
-                >
-                  {visibleNotes.length}
-                </span>
-              </div>
-
-              {loadingNotes ? (
-                <div className="notes-loading" role="status">
-                  <span className="loading-line" />
-                  <span className="loading-line loading-line-medium" />
-                  <span className="loading-line loading-line-short" />
-                  <span className="visually-hidden">Loading notes...</span>
-                </div>
-              ) : notes.length === 0 ? (
-                <p className="list-message">No notes yet.</p>
-              ) : visibleNotes.length === 0 ? (
-                <p className="list-message">No notes match your search.</p>
-              ) : (
-                <ul className="notes-list">
-                  {visibleNotes.map((note) => (
-                    <li className="note-list-item" key={note.id}>
-                      <button
-                        className={`note-list-button ${
-                          editingId === note.id ? "note-list-button-active" : ""
-                        }`}
-                        type="button"
-                        aria-label={`Open ${note.title || "Untitled note"}`}
-                        aria-pressed={editingId === note.id}
-                        onClick={() => startEditing(note)}
-                      >
-                        <span className="note-list-title">
-                          {note.title || "Untitled note"}
-                        </span>
-                        <div className="note-list-preview">
-                          {note.content ? (
-                            <RichTextContent value={note.content} />
-                          ) : (
-                            "No content"
-                          )}
-                        </div>
-                        <span className="note-date">
-                          Updated {new Date(note.updatedAt).toLocaleDateString()}
-                        </span>
-                      </button>
-                      <div className="note-item-actions">
-                        <button
-                          className="button-quiet button-delete"
-                          type="button"
-                          onClick={() => void handleDelete(note)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
             <section className="editor-pane" aria-label="Note editor">
-              {error && (
-                <p className="error-message" role="alert">
-                  {error}
-                </p>
-              )}
-
               {isCreating || editingId ? (
                 <section
                   className="note-form-section"
@@ -495,14 +436,6 @@ export default function App() {
                     <RichTextEditor value={content} onChange={setContent} />
                   </form>
                 </section>
-              ) : notes.length === 0 ? (
-                <div className="empty-state">
-                  <h2>Start with your first note</h2>
-                  <p>Write down something you want to remember.</p>
-                  <button type="button" onClick={startNewNote}>
-                    New note
-                  </button>
-                </div>
               ) : (
                 <div className="empty-state">
                   <h2>Select a note</h2>

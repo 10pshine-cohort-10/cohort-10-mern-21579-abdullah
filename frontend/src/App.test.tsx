@@ -3,7 +3,7 @@ import { TextEncoder } from "util";
 import { io } from "socket.io-client";
 import App from "./App";
 import { parseRichTextDocument } from "./RichTextContent";
-import { createNotesWordExport, parseNotesImport } from "./note-file";
+import { createNotesWordExport } from "./word-export";
 
 jest.mock("socket.io-client", () => ({ io: jest.fn() }));
 
@@ -25,7 +25,7 @@ const firstNote = {
   updatedAt: "2026-12-08T12:00:00.000Z",
 };
 
-describe("note file transfer", () => {
+describe("Word document export", () => {
   it("exports notes to a Word document", async () => {
     const richNote = {
       ...firstNote,
@@ -48,30 +48,6 @@ describe("note file transfer", () => {
     expect(exported.size).toBeGreaterThan(0);
   });
 
-  it("imports the app's JSON export without account or database IDs", () => {
-    const fileContent = JSON.stringify({
-      format: "notes-app-export",
-      version: 1,
-      notes: [{ title: "First note", content: "A little reminder" }],
-    });
-
-    expect(parseNotesImport(fileContent)).toEqual([
-      { title: "First note", content: "A little reminder" },
-    ]);
-  });
-
-  it("rejects malformed exports and invalid note fields", () => {
-    expect(() => parseNotesImport("not json")).toThrow("valid JSON");
-    expect(() =>
-      parseNotesImport(
-        JSON.stringify({
-          format: "notes-app-export",
-          version: 1,
-          notes: [{ title: "A", content: 42 }],
-        }),
-      ),
-    ).toThrow("Note 1 has invalid");
-  });
 });
 
 function response(status: number, body?: unknown) {
@@ -113,6 +89,15 @@ describe("Notes app", () => {
     expect(await screen.findByText("First note")).toBeInTheDocument();
     expect(screen.getByText("A little reminder")).toBeInTheDocument();
     expect(screen.getByText("person@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Export Word document" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Import JSON" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Note editor" }),
+    ).toBeInTheDocument();
   });
 
   it("refreshes notes when another session changes them", async () => {
