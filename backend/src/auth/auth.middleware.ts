@@ -15,11 +15,13 @@ export function sessionCookieOptions() {
     httpOnly: true,
     sameSite: "strict" as const,
     secure: process.env.NODE_ENV === "production",
-    path: "/api",
+    path: "/",
   };
 }
 
-export function readSessionToken(request: Request): string | null {
+export function readSessionToken(
+  request: Pick<Request, "headers">,
+): string | null {
   const cookieHeader = request.headers.cookie;
   if (!cookieHeader) return null;
 

@@ -5,6 +5,7 @@ import type {
   NoteFields,
   NotesRepository,
 } from "./notes.repository.js";
+import type { NoteChangePublisher } from "../realtime.js";
 
 const noteIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -57,7 +58,10 @@ function readNoteId(value: string): string {
   return value;
 }
 
-export function createNotesRouter(repository: NotesRepository): Router {
+export function createNotesRouter(
+  repository: NotesRepository,
+  publishNoteChange: NoteChangePublisher = () => {},
+): Router {
   const router = Router();
 
   router.get("/", async (request, response) => {
@@ -75,6 +79,10 @@ export function createNotesRouter(repository: NotesRepository): Router {
       },
       "note created",
     );
+    publishNoteChange(request.currentUser!.id, {
+      action: "created",
+      noteId: note.id,
+    });
     response.status(201).json(note);
   });
 
@@ -104,6 +112,7 @@ export function createNotesRouter(repository: NotesRepository): Router {
       { activity: "note.updated", noteId: id, userId },
       "note updated",
     );
+    publishNoteChange(userId, { action: "updated", noteId: id });
     response.json(updatedNote);
   });
 
@@ -121,6 +130,7 @@ export function createNotesRouter(repository: NotesRepository): Router {
       { activity: "note.deleted", noteId: id, userId },
       "note deleted",
     );
+    publishNoteChange(userId, { action: "deleted", noteId: id });
     response.status(204).end();
   });
 

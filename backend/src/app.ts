@@ -7,11 +7,13 @@ import { HttpError } from "./http-error.js";
 import { logger } from "./logger.js";
 import type { NotesRepository } from "./notes/notes.repository.js";
 import { createNotesRouter } from "./notes/notes.router.js";
+import type { NoteChangePublisher } from "./realtime.js";
 
 export function createApp(
   notesRepository: NotesRepository,
   authRepository: AuthRepository,
   requestLogger = logger,
+  publishNoteChange?: NoteChangePublisher,
 ) {
   const app = express();
 
@@ -30,7 +32,7 @@ export function createApp(
   app.use(
     "/api/notes",
     requireAuth(authRepository),
-    createNotesRouter(notesRepository),
+    createNotesRouter(notesRepository, publishNoteChange),
   );
 
   app.use((_request, response) => {
