@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { io } from "socket.io-client";
 import App from "./App";
 import { parseRichTextDocument } from "./RichTextContent";
 import { createNotesExport, parseNotesImport } from "./note-file";
+
+jest.mock("socket.io-client", () => ({ io: jest.fn() }));
+
+const socketMock = {
+  on: jest.fn(),
+  disconnect: jest.fn(),
+};
 
 const currentUser = { id: "user-1", email: "person@example.com" };
 const firstNote = {
@@ -62,6 +70,12 @@ describe("Notes app", () => {
   beforeEach(() => {
     global.fetch = jest.fn();
     jest.spyOn(window, "confirm").mockReturnValue(true);
+    socketMock.on.mockReset();
+    socketMock.disconnect.mockReset();
+    jest.mocked(io).mockReset();
+    jest
+      .mocked(io)
+      .mockReturnValue(socketMock as unknown as ReturnType<typeof io>);
   });
 
   afterEach(() => {
@@ -75,6 +89,30 @@ describe("Notes app", () => {
     expect(await screen.findByText("First note")).toBeInTheDocument();
     expect(screen.getByText("A little reminder")).toBeInTheDocument();
     expect(screen.getByText("person@example.com")).toBeInTheDocument();
+  });
+
+  it("refreshes notes when another session changes them", async () => {
+    const fetchMock = mockSignedIn();
+    fetchMock.mockResolvedValueOnce(
+      response(200, [{ ...firstNote, title: "Updated by another session" }]),
+    );
+
+    const { unmount } = render(<App />);
+    expect(await screen.findByText("First note")).toBeInTheDocument();
+    expect(io).toHaveBeenCalledWith(undefined, { withCredentials: true });
+    expect(socketMock.on).toHaveBeenCalledWith(
+      "notes:changed",
+      expect.any(Function),
+    );
+
+    const onNotesChanged = socketMock.on.mock.calls[0][1] as () => void;
+    onNotesChanged();
+
+    expect(
+      await screen.findByText("Updated by another session"),
+    ).toBeInTheDocument();
+    unmount();
+    expect(socketMock.disconnect).toHaveBeenCalled();
   });
 
   it("signs up and loads the user's notes", async () => {

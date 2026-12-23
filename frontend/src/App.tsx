@@ -5,6 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
+import { io } from "socket.io-client";
 import AuthForm from "./AuthForm";
 import {
   createNote,
@@ -80,6 +81,31 @@ export default function App() {
       isActive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let isActive = true;
+    const socket = io(undefined, { withCredentials: true });
+
+    async function refreshNotes() {
+      try {
+        const currentNotes = await getNotes();
+        if (isActive) setNotes(currentNotes);
+      } catch (requestError) {
+        if (isActive) setError(getErrorMessage(requestError));
+      }
+    }
+
+    socket.on("notes:changed", () => {
+      void refreshNotes();
+    });
+
+    return () => {
+      isActive = false;
+      socket.disconnect();
+    };
+  }, [user]);
 
   async function handleAuthenticated(authenticatedUser: AuthUser) {
     setUser(authenticatedUser);
