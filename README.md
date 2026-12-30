@@ -34,4 +34,8 @@ Run the backend checks with `npm test` from the `backend/` directory.
 ## Layout
 
 - `backend/` — Node.js and TypeScript API/database code
-- `frontend/` — React application, to be added in a later milestone
+- `frontend/` — React frontend application
+
+## SonarQube
+
+The GitHub Actions workflow scans pull requests and pushes to `main`. Add `SONAR_HOST_URL` and `SONAR_TOKEN` as repository Actions secrets, and create a SonarQube project with the key in `sonar-project.properties` before enabling the check.
